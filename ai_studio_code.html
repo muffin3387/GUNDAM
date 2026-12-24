@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>UC.0079 DEEP SPACE BATTLE - MS & MOBILE POD</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0; overflow: hidden; background: #020408; color: #b8f2a6;
+    font-family: 'Consolas', 'Courier New', 'Meiryo', monospace;
+  }
+  canvas { display: block; }
+  .hidden { display: none !important; }
+
+  .scanlines {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 20, 10, 0.11) 3px
+    );
+  }
+
+  #debug-error {
+    position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+    z-index: 999; background: rgba(120, 10, 10, 0.92); color: #fff;
+    border: 1px solid #ff6b6b; padding: 6px 14px; font-size: 12px;
+    max-width: 90vw; display: none; white-space: pre-wrap;
+  }
+
+  /* 出撃メニュー */
+  #menu-screen {
+    position: fixed; inset: 0; display: flex; align-items: center;
+    padding-left: min(3vw, 32px); pointer-events: none; z-index: 20;
+    background: linear-gradient(90deg, rgba(4, 10, 8, 0.88) 0%, rgba(4, 10, 8, 0.44) 44%, rgba(4, 8, 16, 0.0) 100%);
+  }
+  .panel {
+    pointer-events: auto; width: min(500px, 94vw); max-height: 94vh; overflow-y: auto;
+    background: rgba(8, 16, 14, 0.92);
+    border: 1.5px solid #598c54; box-shadow: 0 0 25px rgba(90, 180, 90, 0.18);
+    padding: 16px 20px;
+  }
+
+  .preview-badge {
+    position: fixed; right: 26px; bottom: 22px; text-align: right;
+    pointer-events: auto; z-index: 25;
+  }
+  .preview-badge .unit-code { font-size: 12px; color: #f5b942; letter-spacing: 2px; }
+  .preview-badge .unit-title { font-size: 22px; font-weight: bold; color: #e8ffe0; text-shadow: 0 2px 10px #000; }
+  .preview-badge .unit-hint { font-size: 11px; color: #8cb386; margin: 4px 0 10px; }
+  .preview-btn-row { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+  .btn-arm-toggle {
+    padding: 7px 12px; font-size: 12px; font-weight: bold; cursor: pointer;
+    background: rgba(12, 24, 18, 0.88); color: #f5b942; font-family: inherit;
+    border: 1px solid #f5b942; transition: 0.15s;
+  }
+  .btn-arm-toggle:hover { background: rgba(245, 185, 66, 0.2); }
+
+  h1 {
+    margin: 0 0 4px; font-size: 19px; letter-spacing: 1.5px;
+    color: #d8ff9c; text-shadow: 0 0 8px rgba(160, 255, 110, 0.35);
+  }
+  .subtitle { font-size: 11px; color: #86a87e; margin-bottom: 10px; border-bottom: 1px solid #2e4a32; padding-bottom: 6px; }
+  .section-title {
+    font-size: 12px; font-weight: bold; color: #f5b942;
+    border-left: 3px solid #f5b942; padding-left: 8px; margin: 10px 0 6px;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card {
+    background: rgba(255, 255, 255, 0.03); border: 1px solid #2f4d36;
+    padding: 8px 10px; cursor: pointer; transition: 0.14s;
+  }
+  .card:hover { border-color: #84c27c; background: rgba(120, 220, 120, 0.07); }
+  .card.selected-zeon { border-color: #d9b64e; background: rgba(217, 182, 78, 0.14); }
+  .card.selected-char { border-color: #ff6070; background: rgba(255, 70, 90, 0.16); }
+  .card.selected-fed { border-color: #5cb8ff; background: rgba(92, 184, 255, 0.14); }
+  .card.selected-gundam { border-color: #ffe37a; background: rgba(92, 184, 255, 0.18); box-shadow: inset 0 0 12px rgba(255, 227, 122, 0.16); }
+  .card.selected-weapon { border-color: #f5b942; background: rgba(245, 185, 66, 0.14); }
+  .card.selected-sub { border-color: #ff6b57; background: rgba(255, 107, 87, 0.14); }
+  .card-title { font-weight: bold; font-size: 13px; margin-bottom: 2px; }
+  .card-desc { font-size: 11px; color: #a8c4a4; line-height: 1.35; }
+
+  .controls-box {
+    margin-top: 10px; padding: 8px 10px; background: rgba(0, 0, 0, 0.45);
+    border: 1px solid #28422d; font-size: 11px; color: #9ec09a;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px;
+  }
+  .btn-launch {
+    width: 100%; margin-top: 12px; padding: 11px; font-size: 15px; font-weight: bold;
+    letter-spacing: 3px; border: 1px solid #a8e063; cursor: pointer; font-family: inherit;
+    background: linear-gradient(90deg, #2b4a26, #3d6b34); color: #ebffd8;
+    box-shadow: 0 0 15px rgba(110, 200, 90, 0.3); transition: 0.15s;
+  }
+  .btn-launch:hover:not(:disabled) { filter: brightness(1.2); }
+  .btn-launch:disabled { opacity: 0.5; cursor: wait; }
+
+  .warn-banner {
+    margin-top: 8px; padding: 6px 8px; font-size: 11px; color: #ffd480;
+    background: rgba(90, 50, 10, 0.45); border: 1px solid #b87a2a; display: none;
+  }
+
+  #result-screen {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(4, 10, 8, 0.88); z-index: 30;
+  }
+
+  /* 一年戦争風HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #hud-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 11; }
+  .hud-frame { position: absolute; inset: 12px; border: 1px solid rgba(140, 210, 120, 0.2); pointer-events: none; }
+  .hud-header-tag { position: absolute; top: 16px; left: 22px; font-size: 11px; letter-spacing: 1px; opacity: 0.88; }
+  #hud-cam-badge {
+    position: absolute; top: 34px; left: 22px; font-size: 11px; font-weight: bold;
+    color: #5cb8ff; background: rgba(6, 14, 10, 0.78); border: 1px solid #3c6b54; padding: 2px 8px; z-index: 12;
+  }
+
+  .top-bar {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 18px;
+    background: rgba(6, 14, 10, 0.84); border: 1px solid #4d7a47; padding: 6px 18px; z-index: 12;
+  }
+  .team-score { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: bold; }
+  .pips { display: flex; gap: 4px; }
+  .pip { width: 11px; height: 11px; border: 1px solid rgba(255,255,255,0.45); }
+  .pip.zeon { background: #d4b456; box-shadow: 0 0 5px #d4b456; }
+  .pip.fed { background: #5cb8ff; box-shadow: 0 0 5px #5cb8ff; }
+  .pip.dead { background: #181a18; opacity: 0.35; box-shadow: none; }
+
+  #kill-feed {
+    position: absolute; top: 56px; right: 22px; width: 340px; z-index: 12;
+    display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-size: 11px;
+  }
+  .kill-msg {
+    background: rgba(6, 14, 10, 0.82); padding: 3px 9px;
+    border-right: 3px solid #f5b942; border-top: 1px solid rgba(120,180,100,0.2);
+  }
+
+  #hit-marker {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(45deg);
+    width: 24px; height: 24px; opacity: 0; transition: opacity 0.08s; z-index: 12;
+  }
+  #hit-marker::before, #hit-marker::after { content: ""; position: absolute; background: #ff4747; }
+  #hit-marker::before { left: 11px; top: 0; width: 2px; height: 24px; }
+  #hit-marker::after { top: 11px; left: 0; height: 2px; width: 24px; }
+
+  .left-hud {
+    position: absolute; bottom: 22px; left: 22px; width: 332px; z-index: 12;
+    background: rgba(6, 14, 10, 0.86); border: 1px solid #4d7a47; padding: 10px 14px;
+  }
+  .parts-panel {
+    display: flex; gap: 10px; align-items: center;
+    margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px dashed #335436;
+  }
+  #parts-canvas {
+    width: 72px; height: 82px; flex-shrink: 0;
+    background: rgba(2, 10, 6, 0.85); border: 1px solid #2e4f34;
+  }
+  .parts-list { flex: 1; font-size: 10px; line-height: 1.45; }
+  .part-row { display: flex; justify-content: space-between; }
+  .part-warn { font-size: 10px; color: #ff6b57; font-weight: bold; margin-top: 2px; min-height: 13px; }
+
+  .bar-wrap { margin-bottom: 5px; }
+  .bar-label { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 2px; }
+  .bar-bg { height: 7px; background: #101e14; border: 1px solid #2b472c; }
+  .bar-fill { height: 100%; transition: width 0.08s; }
+  #hp-fill { background: #6ee87a; }
+  #shield-fill { background: #5cb8ff; }
+  #boost-fill { background: #f5b942; }
+  #melee-fill { background: #ff6b57; }
+  .manipulator-status {
+    margin-top: 5px; padding-top: 5px; border-top: 1px dashed #335436;
+    display: flex; justify-content: space-between; font-size: 11px;
+  }
+  .drum-rot-status {
+    margin-top: 3px; display: flex; justify-content: space-between; font-size: 11px; color: #a8c4a4;
+  }
+
+  .weapons-hud { position: absolute; bottom: 22px; left: 364px; display: flex; gap: 10px; z-index: 12; flex-wrap: wrap; max-width: 580px; }
+  .weapon-card-hud { width: 185px; background: rgba(6, 14, 10, 0.85); border: 1px solid #4d7a47; padding: 8px 11px; }
+  .weapon-card-hud.active-wp { border-color: #f5b942; box-shadow: 0 0 10px rgba(245, 185, 66, 0.24); }
+  .w-tag { font-size: 10px; color: #8cb386; }
+  .w-name { font-size: 12px; font-weight: bold; color: #f5b942; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-ammo { font-size: 19px; font-weight: bold; color: #eaffdc; }
+  .w-reload { font-size: 11px; color: #ff6b57; height: 14px; }
+
+  .radar-box {
+    position: absolute; bottom: 22px; right: 22px; z-index: 12;
+    background: rgba(6, 14, 10, 0.88); border: 1px solid #4d7a47; padding: 8px; text-align: center;
+  }
+  .radar-title { font-size: 10px; color: #8cb386; margin-bottom: 4px; letter-spacing: 1px; }
+  #radar-canvas { display: block; border-radius: 50%; background: rgba(4, 18, 10, 0.94); border: 1px solid #598c54; }
+
+  #center-notice {
+    position: absolute; top: 18%; left: 50%; transform: translateX(-50%); z-index: 12;
+    font-size: 18px; font-weight: bold; color: #f5b942; text-shadow: 0 0 10px #000; text-align: center;
+  }
+  #spectate-banner {
+    position: absolute; top: 62px; left: 50%; transform: translateX(-50%); z-index: 12;
+    background: rgba(20, 10, 10, 0.85); border: 1px solid #ff6b57; padding: 5px 16px;
+    font-size: 12px; color: #ffd4cc; letter-spacing: 1px; display: none;
+  }
+  #pointer-prompt {
+    position: absolute; top: 66%; left: 50%; transform: translateX(-50%); z-index: 12;
+    background: rgba(0,0,0,0.75); border: 1px solid #598c54; padding: 6px 14px;
+    font-size: 12px; color: #d8ff9c;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div class="scanlines"></div>
+<div id="debug-error"></div>
+
+<!-- 出撃メニュー -->
+<div id="menu-screen">
+  <div class="panel">
+    <h1>UC.0079 DEEP SPACE BATTLE</h1>
+    <div class="subtitle">A BAOA QU SECTOR // 6 vs 6 MS & MOBILE POD 広域宇宙混成殲滅戦</div>
+
+    <div class="section-title">1. 出撃機体（陣営）を選択</div>
+    <div class="grid-2">
+      <div class="card selected-zeon" id="card-oggo" onclick="selectUnit('oggo')">
+        <div class="card-title" style="color:#e6c86e;">MP-02A オッゴ（ジオン）</div>
+        <div class="card-desc">駆逐モビルポッド。HP: 540 / 回転式ドラムでスラスターと兵装の向きを自在に変更。</div>
+      </div>
+      <div class="card" id="card-ball" onclick="selectUnit('ball')">
+        <div class="card-title" style="color:#69c7ff;">RB-79 ボール（連邦）</div>
+        <div class="card-desc">作業用ポッド改修機。HP: 390 / 小型で扱いやすく、180mmまたは二連装キャノンを選択可。</div>
+      </div>
+      <div class="card" id="card-zaku" onclick="selectUnit('zaku')">
+        <div class="card-title" style="color:#88f5a2;">MS-06 ザクⅡ（ジオン）</div>
+        <div class="card-desc">主力MS。HP: 700 / ザクマシンガン＆ヒートホーク。シャア専用（推力1.3倍）選択可。</div>
+      </div>
+      <div class="card" id="card-gm" onclick="selectUnit('gm')">
+        <div class="card-title" style="color:#ff99eb;">RGM-79 ジム（連邦）</div>
+        <div class="card-desc">主力MS。HP: 600＋盾260 / 単発式エネルギー制ビームスプレーガン、サーベル、バルカン搭載。</div>
+      </div>
+      <div class="card" id="card-gundam" style="grid-column: span 2;" onclick="selectUnit('gundam')">
+        <div class="card-title" style="color:#ffe37a;">RX-78-2 ガンダム（連邦）</div>
+        <div class="card-desc">白き悪魔。HP: 780＋盾360 / 推力<b>1.2倍</b>。単発高威力のエネルギー制ビーム・ライフル、サーベル＆大型シールド装備。</div>
+      </div>
+    </div>
+
+    <!-- オッゴ武装選択 -->
+    <div id="oggo-weapons-section">
+      <div class="section-title">2. 主兵装（左クリック / 右肩マウント）</div>
+      <div class="grid-2">
+        <div class="card selected-weapon" id="wp-machinegun" onclick="selectOggoMain('machinegun')">
+          <div class="card-title">ザク・マシンガン</div>
+          <div class="card-desc">高連射・曳光弾仕様。装弾50発。安定した弾幕で相手を削る主力銃。</div>
+        </div>
+        <div class="card" id="wp-bazooka" onclick="selectOggoMain('bazooka')">
+          <div class="card-title">ザク・バズーカ</div>
+          <div class="card-desc">高威力＋爆風。装弾5発。後端4連ノズルからバックブラスト発生。</div>
+        </div>
+      </div>
+
+      <div class="section-title">3. サブ兵装（右クリック / 使い切り）</div>
+      <div class="grid-2">
+        <div class="card selected-sub" id="sub-sturm" onclick="selectSubWeapon('sturm')">
+          <div class="card-title">シュツルム・ファウスト</div>
+          <div class="card-desc">2発使い捨て（リロード無し）。高速・高威力の切り札ロケット。</div>
+        </div>
+        <div class="card" id="sub-rocketpod" onclick="selectSubWeapon('rocketpod')">
+          <div class="card-title">六連装ロケットポッド</div>
+          <div class="card-desc">6発使い切り。全弾撃ち尽くすと接合部ごと宇宙空間へパージする。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ボール武装選択 -->
+    <div id="ball-weapons-section" style="display:none;">
+      <div class="section-title">2. ボール主兵装（左クリック / 頭頂部マウント）</div>
+      <div class="grid-2">
+        <div class="card selected-weapon" id="ball-cannon" onclick="selectBallMain('cannon')">
+          <div class="card-title">180mm低反動キャノン砲</div>
+          <div class="card-desc">装弾6発・発射間隔1.65秒。単発高威力(145)＆爆風の重狙撃キャノン。</div>
+        </div>
+        <div class="card" id="ball-twincannon" onclick="selectBallMain('twincannon')">
+          <div class="card-title">二連装キャノン砲</div>
+          <div class="card-desc">装弾60発（30斉射）。小口径連射仕様のため単発威力は低め(11×2)の牽制砲。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ザクⅡ仕様選択 -->
+    <div id="zaku-weapons-section" style="display:none;">
+      <div class="section-title">2. 機体仕様（カラー・アンテナ・推力）</div>
+      <div class="grid-2">
+        <div class="card selected-zeon" id="zaku-spec-normal" onclick="selectZakuSpec(false)">
+          <div class="card-title" style="color:#88f5a2;">MS-06F 量産型ザクⅡ</div>
+          <div class="card-desc">HP: 700 / 標準推力（全標準機と統一）。</div>
+        </div>
+        <div class="card" id="zaku-spec-char" onclick="selectZakuSpec(true)">
+          <div class="card-title" style="color:#ff99a4;">MS-06S シャア専用ザクⅡ</div>
+          <div class="card-desc">HP: 760 / 推力・速度 <b>1.3倍</b>。指揮官用角装備。</div>
+        </div>
+      </div>
+      <div class="section-title">3. 固定兵装</div>
+      <div class="card-desc" style="padding:6px 8px; background:rgba(0,0,0,0.35); border:1px solid #28422d;">
+        ・主兵装：<b>ザク・マシンガン</b>（装弾50 / 連射）<br>
+        ・格闘：<b>ヒート・ホーク</b>（威力220 / 4連撃モーション・Fや右クリックで即斬撃）
+      </div>
+    </div>
+
+    <!-- ジム武装仕様 -->
+    <div id="gm-weapons-section" style="display:none;">
+      <div class="section-title">2. ジム固定装備</div>
+      <div class="card-desc" style="padding:7px 9px; background:rgba(0,0,0,0.35); border:1px solid #44325c; line-height:1.5;">
+        ・主兵装：<b>ビーム・スプレーガン</b>（単発式・エネルギー制 / 0%になると3秒間使用不可）<br>
+        ・格闘：<b>ビーム・サーベル</b>（威力215 / 4連撃モーション・Fで即斬撃）<br>
+        ・サブ：<b>60mm頭部バルカン（二門）</b>（Vキーで発射 / 装弾100・<b>使い切り・リロード無し</b>）<br>
+        ・防御：<b>シールド構え</b>（右クリック・E長押しで前方防御 / 耐久<b>260</b>・破壊時投棄）
+      </div>
+    </div>
+
+    <!-- ガンダム武装仕様 -->
+    <div id="gundam-weapons-section" style="display:none;">
+      <div class="section-title">2. ガンダム固定装備（連邦プロトタイプMS）</div>
+      <div class="card-desc" style="padding:7px 9px; background:rgba(0,0,0,0.35); border:1px solid #4c6ea8; line-height:1.5;">
+        ・主兵装：<b>ビーム・ライフル</b>（単発高威力105・エネルギー制 / 0%で3.4秒間使用不可）<br>
+        ・格闘：<b>ビーム・サーベル</b>（威力245 / 4連撃モーション・Fで即斬撃）<br>
+        ・サブ：<b>60mm頭部バルカン（二門）</b>（Vキーで発射 / 装弾100・<b>使い切り・リロード無し</b>）<br>
+        ・防御：<b>ガンダム・シールド構え</b>（右クリック・E長押しで前方防御 / 耐久<b>360</b>・破壊時投棄）
+      </div>
+    </div>
+
+    <div class="controls-box">
+      <div><b>W / A / S / D</b>：前後左右移動</div>
+      <div><b>左クリック</b>：主兵装攻撃</div>
+      <div><b>Space / C</b>：上昇 / 下降</div>
+      <div><b>右クリック / E</b>：サブ / 盾構え</div>
+      <div><b>Shift</b>：スラスター加速</div>
+      <div><b>F / V</b>：格闘 / バルカン(連邦MS)</div>
+      <div><b>1・2・Q・ホイール</b>：武器切替 / 腕</div>
+      <div><b>G・Tab / Z・X / R</b>：視点切替 / 回転 / リロード</div>
+    </div>
+
+    <div class="warn-banner" id="ms-warn-banner"></div>
+    <button class="btn-launch" id="btn-launch" onclick="startGame()">出撃する (LAUNCH)</button>
+  </div>
+</div>
+
+<!-- プレビュー操作バッジ -->
+<div id="preview-badge" class="preview-badge">
+  <div class="unit-code" id="pv-code">ZEON PRINCIPALITY // MP-02A</div>
+  <div class="unit-title" id="pv-title">駆逐モビルポッド オッゴ</div>
+  <div class="unit-hint">画面右側をドラッグで回転 ／ ホイールで拡大縮小</div>
+  <div class="preview-btn-row">
+    <button class="btn-arm-toggle" id="btn-pv-rot-l" onclick="rotatePreviewDrum('left')">左ユニット回転 [Z]</button>
+    <button class="btn-arm-toggle" id="btn-pv-rot-r" onclick="rotatePreviewDrum('right')">右ユニット回転 [X]</button>
+    <button class="btn-arm-toggle" id="btn-arm-toggle" onclick="togglePreviewArms()">マニピュレーター：格納中</button>
+    <button class="btn-arm-toggle hidden" id="btn-pv-weapon" onclick="togglePreviewWeapon()">装備：主兵装</button>
+    <button class="btn-arm-toggle hidden" id="btn-pv-color" onclick="togglePreviewZakuSpec()">カラー：量産型 [T]</button>
+  </div>
+</div>
+
+<!-- リザルト画面 -->
+<div id="result-screen" class="hidden">
+  <div class="panel" style="text-align:center;">
+    <h1 id="result-title">VICTORY</h1>
+    <div id="result-desc" class="subtitle" style="font-size:14px; margin-bottom:16px;"></div>
+    <div id="result-stats" style="margin-bottom:18px; font-size:14px; line-height:1.8;"></div>
+    <button class="btn-launch" onclick="returnToMenu()">編成画面へ戻る</button>
+  </div>
+</div>
+
+<!-- 戦闘中HUD -->
+<div id="hud" class="hidden">
+  <canvas id="hud-canvas"></canvas>
+  <div class="hud-frame"></div>
+  <div class="hud-header-tag" id="hud-sector-tag">SYS // COMBAT MONITOR [MANUAL AIM]</div>
+  <div id="hud-cam-badge">VIEW [G / Tab]: TPS</div>
+
+  <div class="top-bar">
+    <div class="team-score">
+      <span style="color:#d9b64e;">ZEON</span>
+      <div class="pips" id="zeon-pips"></div>
+    </div>
+    <div style="font-size:11px; color:#779974;">VS</div>
+    <div class="team-score">
+      <div class="pips" id="fed-pips"></div>
+      <span style="color:#5cb8ff;">EFF</span>
+    </div>
+  </div>
+
+  <div id="spectate-banner">SPECTATING (CPU操作観戦中) // 左クリックで次の味方機へ切替</div>
+  <div id="kill-feed"></div>
+  <div id="center-notice"></div>
+  <div id="pointer-prompt">画面をクリックして照準ロック（Escで解除）</div>
+  <div id="hit-marker"></div>
+
+  <div class="left-hud">
+    <div class="parts-panel">
+      <canvas id="parts-canvas" width="72" height="82"></canvas>
+      <div class="parts-list">
+        <div class="part-row"><span>HEAD:</span><span id="part-head-txt">100%</span></div>
+        <div class="part-row"><span>R-ARM:</span><span id="part-armR-txt">100%</span></div>
+        <div class="part-row"><span>L-ARM:</span><span id="part-armL-txt">100%</span></div>
+        <div class="part-row" id="part-legR-row"><span>R-LEG:</span><span id="part-legR-txt">100%</span></div>
+        <div class="part-row" id="part-legL-row"><span>L-LEG:</span><span id="part-legL-txt">100%</span></div>
+        <div class="part-warn" id="part-warn-txt">ALL SYSTEMS NOMINAL</div>
+      </div>
+    </div>
+
+    <div class="bar-wrap">
+      <div class="bar-label"><span>CORE ARMOR</span><span id="hp-text">540 / 540</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="hp-fill" style="width:100%"></div></div>
+    </div>
+    <div class="bar-wrap hidden" id="hud-shield-bar">
+      <div class="bar-label"><span>SHIELD [RMB / E]</span><span id="shield-text">260 / 260</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="shield-fill" style="width:100%"></div></div>
+    </div>
+    <div class="bar-wrap">
+      <div class="bar-label"><span>PROPELLANT</span><span id="boost-text">100%</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="boost-fill" style="width:100%"></div></div>
+    </div>
+    <div class="bar-wrap">
+      <div class="bar-label"><span>MELEE CHARGE [F]</span><span id="melee-text">READY</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="melee-fill" style="width:100%"></div></div>
+    </div>
+    <div class="manipulator-status">
+      <span id="hud-arm-label">MANIPULATOR [Q]:</span>
+      <span id="hud-arm-state" style="color:#f5b942; font-weight:bold;">STOWED (格納)</span>
+    </div>
+    <div class="drum-rot-status" id="hud-drum-rot-row">
+      <span>DRUM [Z / X]:</span>
+      <span id="hud-drum-rot-text" style="color:#84e874; font-weight:bold;">L:0°(前) / R:0°(前)</span>
+    </div>
+    <div class="drum-rot-status" id="hud-thrust-row">
+      <span>MAIN THRUST VECTOR:</span>
+      <span id="hud-thrust-text" style="color:#5cb8ff; font-weight:bold;">前方推進</span>
+    </div>
+  </div>
+
+  <div class="weapons-hud">
+    <div class="weapon-card-hud active-wp" id="hud-main-box">
+      <div class="w-tag" id="hud-main-tag">MAIN [LMB]</div>
+      <div class="w-name" id="hud-main-name">ザク・マシンガン</div>
+      <div class="w-ammo" id="hud-main-ammo">50 / 50</div>
+      <div class="w-reload" id="hud-main-reload"></div>
+    </div>
+    <div class="weapon-card-hud" id="hud-sub-box">
+      <div class="w-tag" id="hud-sub-tag">SUB [RMB / E]</div>
+      <div class="w-name" id="hud-sub-name" style="color:#ff8770;">シュツルム・ファウスト</div>
+      <div class="w-ammo" id="hud-sub-ammo">2 / 2</div>
+      <div class="w-reload" id="hud-sub-reload"></div>
+    </div>
+    <div class="weapon-card-hud hidden" id="hud-vulcan-box">
+      <div class="w-tag">VULCAN x2 [V]</div>
+      <div class="w-name" id="hud-vulcan-name" style="color:#ffe07d;">60mm頭部バルカン(2門)</div>
+      <div class="w-ammo" id="hud-vulcan-ammo">100 / 100</div>
+      <div class="w-reload" id="hud-vulcan-reload"></div>
+    </div>
+  </div>
+
+  <div class="radar-box">
+    <div class="radar-title">TACTICAL RADAR (520m)</div>
+    <canvas id="radar-canvas" width="144" height="144"></canvas>
+  </div>
+</div>
+
+<script>
+window.addEventListener('error', (e) => {
+  const el = document.getElementById('debug-error');
+  if (el) { el.style.display = 'block'; el.textContent += `[ERROR] ${e.message} (${e.filename}:${e.lineno})\n`; }
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const el = document.getElementById('debug-error');
+  if (el) { el.style.display = 'block'; el.textContent += `[PROMISE ERROR] ${e.reason}\n`; }
+});
+</script>
+
+<!-- モデルB64データ＆各モジュールスクリプト（file://でも動作） -->
+<script src="./zaku_data.js"></script>
+<script src="./gm_data.js"></script>
+<script src="./gundam_data.js"></script>
+<script src="./models_pod.js"></script>
+<script src="./models_ms.js"></script>
+<script src="./models_cockpit.js"></script>
+<script src="./game.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+window.THREE = THREE;
+window.GLTFLoader = GLTFLoader;
+
+if (typeof window.bootGame === 'function') {
+  window.bootGame();
+} else {
+  const el = document.getElementById('debug-error');
+  el.style.display = 'block';
+  el.textContent = 'game.js が読み込まれていないか、構文エラーが発生しています。';
+}
+</script>
+</body>
+</html>
